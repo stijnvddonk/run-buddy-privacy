@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Workout · Run buddy</title>
+<style>
+  :root { --accent: #C2410C; --grey: #6b6b70; --line: #e5e5ea; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 17px/1.45 -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif; color: #1c1c1e; background: #f2f2f7; }
+  main { max-width: 440px; margin: 0 auto; padding: 40px 20px; }
+  .card { background: #fff; border-radius: 20px; padding: 24px; }
+  .eyebrow { color: var(--accent); font-weight: 600; font-size: 14px; margin: 0 0 6px; }
+  h1 { font-size: 26px; line-height: 1.2; margin: 0 0 6px; }
+  .meta { color: var(--grey); margin: 0 0 16px; }
+  .strip { display: flex; gap: 3px; height: 10px; margin-bottom: 18px; }
+  .strip span { border-radius: 2px; background: var(--line); }
+  .strip .r { background: var(--accent); }
+  ol { padding-left: 20px; margin: 0 0 22px; color: #3a3a3c; }
+  li { margin: 2px 0; }
+  .btn { display: block; text-align: center; text-decoration: none; font-weight: 600; padding: 14px; border-radius: 14px; }
+  .primary { background: var(--accent); color: #fff; }
+  .note { color: var(--grey); font-size: 14px; margin: 16px 0 0; text-align: center; }
+  .err { color: var(--grey); }
+</style>
+</head>
+<body>
+<main>
+  <div class="card" id="card">
+    <p class="eyebrow" id="eyebrow">Gedeelde workout</p>
+    <h1 id="name">Run buddy</h1>
+    <p class="meta" id="meta"></p>
+    <div class="strip" id="strip"></div>
+    <ol id="steps"></ol>
+    <a class="btn primary" id="open" href="#">Open in Run buddy</a>
+    <p class="note" id="note">Heb je de app nog niet? Run buddy komt binnenkort in de App Store.</p>
+  </div>
+</main>
+<script>
+(function () {
+  var en = !/^nl\b/i.test(navigator.language || "");
+  var T = en ? {
+    eyebrow: "Shared workout", open: "Open in Run buddy",
+    note: "Don't have the app yet? Run buddy is coming to the App Store soon.",
+    bad: "This link doesn't contain a valid workout.",
+    kinds: { w: "Warm-up", r: "Run", v: "Recover", c: "Cool-down" }, reps: "reps", open_: "until you press Next"
+  } : {
+    eyebrow: "Gedeelde workout", open: "Open in Run buddy",
+    note: "Heb je de app nog niet? Run buddy komt binnenkort in de App Store.",
+    bad: "Deze link bevat geen geldige workout.",
+    kinds: { w: "Warming-up", r: "Hard", v: "Herstel", c: "Cooling-down" }, reps: "herhalingen", open_: "tot je op Volgende drukt"
+  };
+  if (en) document.documentElement.lang = "en";
+  var $ = function (id) { return document.getElementById(id); };
+  $("eyebrow").textContent = T.eyebrow;
+  $("open").textContent = T.open;
+  $("note").textContent = T.note;
+
+  var code = (location.hash || "").slice(1);
+  var w = null;
+  try {
+    var b64 = code.replace(/-/g, "+").replace(/_/g, "/");
+    while (b64.length % 4) b64 += "=";
+    var bin = atob(b64), bytes = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    w = JSON.parse(new TextDecoder().decode(bytes));
+  } catch (e) { w = null; }
+
+  if (!w || w.v !== 1 || !Array.isArray(w.i)) {
+    $("name").textContent = T.bad;
+    $("name").className = "err";
+    $("open").style.display = "none";
+    return;
+  }
+
+  function fmtGoal(g) {
+    if (!g) return "";
+    var n = parseInt(g.slice(1), 10);
+    if (g[0] === "d") return n >= 1000 ? (n / 1000).toString().replace(".", en ? "." : ",") + " km" : n + " m";
+    if (g[0] === "t") { var m = Math.floor(n / 60), s = n % 60; return m ? m + ":" + ("0" + s).slice(-2) + " min" : s + " s"; }
+    return T.open_;
+  }
+  function fmtPace(p) { if (!p) return ""; var f = function (x) { return Math.floor(x / 60) + ":" + ("0" + Math.round(x % 60)).slice(-2); }; return " · " + f(p[0]) + "–" + f(p[1]) + " /km"; }
+  function stepText(s) { return (s.l || T.kinds[s.k] || "") + " " + fmtGoal(s.g) + fmtPace(s.p); }
+
+  $("name").textContent = w.n || "Workout";
+  document.title = (w.n || "Workout") + " · Run buddy";
+  var list = $("steps"), strip = $("strip"), reps = 0;
+  function bar(s) {
+    var n = parseInt((s.g || "x0").slice(1), 10) || 60;
+    var weight = s.g && s.g[0] === "d" ? n / 4 : n; // ~4 m/s: distance and time on one scale
+    var el = document.createElement("span");
+    el.style.flex = Math.max(weight, 20);
+    if (s.k === "r") { el.className = "r"; reps++; }
+    strip.appendChild(el);
+  }
+  w.i.forEach(function (it) {
+    var li = document.createElement("li");
+    if (it.x) {
+      li.textContent = it.x + " × (" + (it.s || []).map(stepText).join(" + ") + ")";
+      for (var r = 0; r < it.x; r++) (it.s || []).forEach(function (s, j) {
+        if (r === it.x - 1 && it.z !== false && s.k === "v" && j === it.s.length - 1) return;
+        bar(s);
+      });
+    } else { li.textContent = stepText(it); bar(it); }
+    list.appendChild(li);
+  });
+  $("meta").textContent = reps + " " + T.reps;
+
+  var appURL = "runbuddy://workout?d=" + encodeURIComponent(code);
+  $("open").href = appURL;
+  // Try to open the app straight away; the page stays if it isn't installed.
+  setTimeout(function () { location.href = appURL; }, 300);
+})();
+</script>
+</body>
+</html>
